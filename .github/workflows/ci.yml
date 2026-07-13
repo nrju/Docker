@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  workflow_call:
+    inputs:
+      DOCKER_NAME:
+        required: true
+        type: string
+      DOCKER_TAG:
+        required: true
+        type: string
+      PUBLISH:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  DOCKER_NAME: ${{ inputs.DOCKER_NAME }}
+  DOCKER_TAG: ${{ inputs.DOCKER_TAG }}
+
+jobs:
+  build-and-push:
+    name: Build and push the docker image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Build docker image
+        run: docker build . --tag $DOCKER_NAME
+
+      - name: Login to registry
+        if: ${{ inputs.PUBLISH }}
+        run: echo $GITHUB_TOKEN | docker login ghcr.io -u $GITHUB_ACTOR --password-stdin
+        env:
+          GITHUB_ACTOR: ${{github.actor}}
+          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+
+      - name: Push docker image
+        if: ${{ inputs.PUBLISH }}
+        run: |
+          docker tag $DOCKER_NAME $DOCKER_REPO:$DOCKER_TAG
+          docker tag $DOCKER_NAME $DOCKER_REPO:latest
+          docker push --all-tags $DOCKER_REPO
+        env:
+          DOCKER_REPO: ghcr.io/${{github.repository_owner}}/${{env.DOCKER_NAME}}
